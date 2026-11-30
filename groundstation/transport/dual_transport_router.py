@@ -39,16 +39,16 @@ class DualTransportRouter:
     def _update_active_transport(self) -> str:
         mode = state_store.transport_mode
 
-        if mode == "FORCE_IP":
+        if mode == "FORCE_LORA":
+            active = "LORA" if (self.radio_client.is_link_alive or self.radio_client.transceiver.is_open) else "DISCONNECTED"
+        elif mode == "FORCE_IP":
             active = "IP" if self.ip_client.is_connected else "DISCONNECTED"
-        elif mode == "FORCE_LORA":
-            active = "LORA"
         else:
-            # AUTO MODE
-            if self.ip_client.is_connected:
-                active = "IP"
-            elif self.radio_client.is_link_alive or self.radio_client.transceiver.is_open:
+            # AUTO MODE: LoRa is the PRIMARY main link; IP is the transparent fallback
+            if self.radio_client.is_link_alive or self.radio_client.transceiver.is_open:
                 active = "LORA"
+            elif self.ip_client.is_connected:
+                active = "IP"
             else:
                 active = "DISCONNECTED"
 
@@ -64,13 +64,14 @@ class DualTransportRouter:
 
     def _on_radio_telemetry(self, telemetry: Dict[str, Any]):
         self._update_active_transport()
-        # In AUTO mode, only broadcast LoRa telemetry to commanders if IP is NOT streaming
-        if self.last_active_transport == "LORA" or not self.ip_client.is_connected:
+        # LoRa is the main link: broadcast immediately
+        if self.last_active_transport == "LORA":
             if self.on_telemetry_broadcast:
                 self.on_telemetry_broadcast(telemetry)
 
     def _on_ip_telemetry(self, telemetry: Dict[str, Any]):
         self._update_active_transport()
+        # Fallback to IP telemetry only if LoRa is not currently active
         if self.last_active_transport == "IP":
             if self.on_telemetry_broadcast:
                 self.on_telemetry_broadcast(telemetry)

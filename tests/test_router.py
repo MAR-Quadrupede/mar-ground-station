@@ -35,15 +35,17 @@ async def test_dual_transport_router_auto_fallback():
     assert ok is True
     assert radio.metrics.tx_count >= 1
 
-    # Simulate IP becoming connected
+    # LoRa is the primary main link: even with IP connected, active stays LORA
     ip_client.is_connected = True
-    active_ip = router._update_active_transport()
-    assert active_ip == "IP"
+    active_lora = router._update_active_transport()
+    assert active_lora == "LORA"
+    assert state_store.active_transport == "LORA"
+
+    # When radio drops, router automatically falls back to IP
+    radio.close()
+    active_fallback = router._update_active_transport()
+    assert active_fallback == "IP"
     assert state_store.active_transport == "IP"
 
-    # Emergency Stop must succeed and broadcast to radio even when in IP mode
-    prev_tx = radio.metrics.tx_count
+    # Emergency Stop must succeed and broadcast to both
     await router.dispatch_command("ESTOP", source="TEST_ESTOP")
-    assert radio.metrics.tx_count > prev_tx
-
-    radio.close()

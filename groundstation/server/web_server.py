@@ -30,24 +30,30 @@ class GroundStationWebServer:
         self._setup_routes()
 
     def _setup_routes(self):
-        # REST API endpoints
+        # API endpoints for Mobile App and Dashboard
+        self.app.router.add_get("/", self._handle_root)
+        self.app.router.add_get("/health", self._handle_root)
         self.app.router.add_get("/api/status", self._handle_status)
         self.app.router.add_get("/api/telemetry", self._handle_telemetry)
         self.app.router.add_post("/api/command", self._handle_command)
         self.app.router.add_post("/api/estop", self._handle_estop)
         self.app.router.add_post("/api/transport", self._handle_transport)
 
-        # Static Web Cockpit files
-        static_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
-        if os.path.exists(static_dir):
-            self.app.router.add_static("/static/", path=static_dir, name="static")
-            self.app.router.add_get("/", self._handle_index)
-
-    async def _handle_index(self, request):
-        index_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web", "index.html")
-        if os.path.exists(index_path):
-            return web.FileResponse(index_path)
-        return web.Response(text="M.A.R. Ground Station Running", content_type="text/plain")
+    async def _handle_root(self, request):
+        snapshot = state_store.get_snapshot()
+        return web.json_response({
+            "service": "mar-ground-station",
+            "version": "1.0.0",
+            "status": "healthy",
+            "active_transport": snapshot["active_transport"],
+            "endpoints": {
+                "ws": f"ws://{request.host.split(':')[0]}:{config.WS_PORT}",
+                "status": "/api/status",
+                "telemetry": "/api/telemetry",
+                "command": "/api/command",
+                "estop": "/api/estop",
+            }
+        })
 
     async def _handle_status(self, request):
         return web.json_response(state_store.get_snapshot())

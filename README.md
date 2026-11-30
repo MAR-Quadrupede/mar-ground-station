@@ -15,7 +15,7 @@ Funge da intermediario e server centrale autonomo tra i dispositivi di comando (
 ```
                        ┌──────────────────────────────────────────────┐
                        │   DISPOSITIVO COMANDANTE / OPERATORE        │
-                       │   (mar-mobile, mar-dashboard, Web Browser)   │
+                       │   (mar-mobile, mar-dashboard)                │
                        └──────────────────────┬───────────────────────┘
                                               │ Wi-Fi AP (192.168.42.1)
                                               │ o Cavo Ethernet
@@ -23,18 +23,19 @@ Funge da intermediario e server centrale autonomo tra i dispositivi di comando (
                     ┌────────────────────────────────────────────────────┐
                     │      M.A.R. GROUND STATION (RPi 3/4 - DietPi)     │
                     │                                                    │
-                    │  [Web Cockpit HTTP:8000] [WebSocket Server:8765]   │
+                    │  [REST API HTTP:8000]    [WebSocket Server:8765]   │
                     │  [Commander Watchdog]    [State & Metrics Store]   │
                     │                                                    │
                     │           Dual-Transport Router & Arbitrator       │
                     └─────────────────┬──────────────────┬───────────────┘
                                       │                  │
-                [TRANSPORTO PRIMARIO] │                  │ [FALLBACK TRASPARENTE]
-            Connessione IP (Rete/LAN) │                  │ Link Radio LoRa 868 MHz
+                [MAIN LINK PRIMARIO]  │                  │ [FALLBACK TRASPARENTE]
+            Link Radio LoRa 868 MHz   │                  │ Connessione IP (Rete/LAN)
+            (Waveshare SX1262)        │                  │ (mar-gateway:8765)
                                       ▼                  ▼
                        ┌──────────────────────┐  ┌──────────────────────┐
-                       │  mar-gateway:8765    │  │ Waveshare SX1262 HAT │
-                       │  (IP / Tailscale)    │  │ (RF 868.125 MHz)     │
+                       │ Waveshare SX1262 HAT │  │  mar-gateway:8765    │
+                       │ (RF 868.0 MHz)       │  │  (IP / Tailscale)    │
                        └──────────────┬───────┘  └──────────────┬───────┘
                                       │                         │
                                       └────────────┬────────────┘
@@ -48,10 +49,10 @@ Funge da intermediario e server centrale autonomo tra i dispositivi di comando (
 
 ### Caratteristiche Principali:
 1. **Wi-Fi Hotspot Integrato Standalone**: Genera la propria rete Wi-Fi protetta `MAR-GROUND-STATION` (`192.168.42.1`). Non richiede router esterni né connessione internet per l'operatività tattica.
-2. **Web Cockpit "Zero-Install"**: Basta connettersi al Wi-Fi e aprire `http://192.168.42.1:8000` da qualsiasi smartphone o computer per guidare subito il robot e visualizzare telemetria in tempo reale.
-3. **Endpoint Unificato per Dashboard e Mobile**: Sia `mar-dashboard` che `mar-mobile` puntano a `ws://192.168.42.1:8765` come server centrale.
-4. **Commutazione Automatica di Trasporto**: Se il collegamento IP ad alta velocità con il robot è attivo, usa IP (e supporta video). Se l'IP cade o si esce dal raggio Wi-Fi, commuta istantaneamente su radio LoRa a 868 MHz senza interruzione.
-5. **E-STOP Ridondante ad Altissima Priorità**: L'arresto di emergenza viene trasmesso simultaneamente su **entrambi i canali (IP e LoRa con burst x3)** per garantire l'arresto immediato dei motori.
+2. **LoRa 868 MHz come Main Link Primario**: Tutto il traffico di controllo e telemetria opera primariamente via radiofrequenza a lungo raggio LoRa.
+3. **Fallback Trasparente su IP**: Se il ponte radio LoRa non è disponibile o in scenari con rete ad alta velocità disponibile, commuta in automatico su canale IP.
+4. **Endpoint Compatibili per App Mobile e Dashboard**: `mar-mobile` e `mar-dashboard` si collegano nativamente all'endpoint WebSocket standard `ws://192.168.42.1:8765` e REST su porta `8000`.
+5. **E-STOP Ridondante ad Altissima Priorità**: L'arresto di emergenza viene trasmesso simultaneamente su **entrambi i canali (LoRa con burst x3 e IP)** per garantire l'arresto immediato dei motori.
 6. **Commander Watchdog (Dead-Man's Switch)**: Se il comandante perde il collegamento Wi-Fi mentre il cane è in moto, la Ground Station invia automaticamente un comando di arresto di sicurezza entro 1.5 secondi.
 
 ---
@@ -79,11 +80,9 @@ Funge da intermediario e server centrale autonomo tra i dispositivi di comando (
 2. Sullo smartphone o laptop del Comandante, collegati alla rete Wi-Fi:
    - **SSID**: `MAR-GROUND-STATION`
    - **Chiave WPA**: `mar_field_access`
-3. Apri il browser all'indirizzo:
-   ```
-   http://192.168.42.1:8000
-   ```
-   Oppure avvia l'app `mar-mobile` o `mar-dashboard` impostando come host `192.168.42.1`.
+3. Avvia l'app `mar-mobile` o apri `mar-dashboard`:
+   - L'endpoint principale è configurato su `ws://192.168.42.1:8765` (WebSocket) e `http://192.168.42.1:8000` (REST).
+   - In `mar-mobile`, seleziona il profilo server preimpostato **Ground Station Field AP (192.168.42.1)**.
 
 ---
 
