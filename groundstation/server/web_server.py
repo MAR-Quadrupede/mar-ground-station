@@ -1,0 +1,95 @@
+"""
+M.A.R. Ground Station — HTTP Web Server & REST API
+Serves the embedded field Cockpit Web UI and REST endpoints on port 8000 using aiohttp.
+"""
+
+import os
+import json
+from aiohttp import web
+from ..core.state_store import state_store
+from ..core.watchdog import CommanderWatchdog
+from ..transport.dual_transport_router import DualTransportRouter
+from ..config import config
+
+
+class GroundStationWebServer:
+    def __init__(
+        self,
+        router: DualTransportRouter,
+        watchdog: CommanderWatchdog,
+        host: str = config.HOST,
+        port: int = config.HTTP_PORT,
+    ):
+        self.router = router
+        self.watchdog = watchdog
+        self.host = host
+        self.port = port
+        self.app = web.Application()
+        self._runner = None
+        self._site = None
+        self._setup_routes()
+
+    def _setup_routes(self):
+        # REST API endpoints
+        self.app.router.add_get("/api/status", self._handle_status)
+        self.app.router.add_get("/api/telemetry", self._handle_telemetry)
+        self.app.router.add_post("/api/command", self._handle_command)
+        self.app.router.add_post("/api/estop", self._handle_estop)
+        self.app.router.add_post("/api/transport", self._handle_transport)
+
+        # Static Web Cockpit files
+        static_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
+        if os.path.exists(static_dir):
+            self.app.router.add_static("/static/", path=static_dir, name="static")
+            self.app.router.add_get("/", self._handle_index)
+
+    async def _handle_index(self, request):
+        index_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web", "index.html")
+        if os.path.exists(index_path):
+            return web.FileResponse(index_path)
+        return web.Response(text="M.A.R. Ground Station Running", content_type="text/plain")
+
+    async def _handle_status(self, request):
+        return web.json_response(state_store.get_snapshot())
+
+    async def _handle_telemetry(self, request):
+        return web.json_response(state_store.telemetry)
+
+    async def _handle_command(self, request):
+        try:
+            data = await request.json()
+            cmd = str(data.get("cmd", "")).upper()
+            param = str(data.get("param", ""))
+            self.watchdog.update_motion_state(cmd)
+            ok = await self.router.dispatch_command(cmd, param, source="REST_API")
+            return web.json_response({"success": ok, "cmd": cmd, "param": param})
+        except Exception as e:
+            return web.json_response({"success": False, "error": str(e)}, status=400)
+
+    async def _handle_estop(self, request):
+        self.watchdog.update_motion_state("STOP")
+        ok = await self.router.dispatch_command("ESTOP", source="REST_ESTOP")
+        return web.json_response({"success": ok, "action": "ESTOP_TRIGGERED"})
+
+    async def _handle_transport(self, request):
+        try:
+            data = await request.json()
+            mode = str(data.get("mode", "AUTO")).upper()
+            if mode in ("AUTO", "FORCE_IP", "FORCE_LORA"):
+                state_store.transport_mode = mode
+                active = self.router._update_active_transport()
+                return web.json_response({"success": True, "mode": mode, "active_transport": active})
+            return web.json_response({"success": False, "error": "Invalid mode"}, status=400)
+        except Exception as e:
+            return web.json_response({"success": False, "error": str(e)}, status=400)
+
+    async def start(self):
+        self._runner = web.AppRunner(self.app)
+        await self._runner.setup()
+        self._site = web.TCPSite(self._runner, self.host, self.port)
+        await self._site.start()
+        print(f"✓ [WEB SERVER] Web UI & REST API attivi su http://{self.host}:{self.port}")
+
+    async def stop(self):
+        if self._runner:
+            await self._runner.cleanup()

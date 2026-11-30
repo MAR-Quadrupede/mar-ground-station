@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mar-ground-station"
+version = "1.0.0"
+description = "M.A.R. Autonomous Rover Ground Station & Dual-Transport LoRa Gateway"
+authors = [{ name = "Gianluca Morello", email = "gianluca.morello71@gmail.com" }]
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "pyserial>=3.5",
+    "websockets>=12.0",
+    "aiohttp>=3.9.0",
+    "requests>=2.31.0",
+]
+
+[project.scripts]
+mar-ground-station = "groundstation.main:main"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

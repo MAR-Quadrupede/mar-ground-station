@@ -1,0 +1,21 @@
+version: '3.8'
+
+services:
+  ground-station:
+    build: .
+    container_name: mar-ground-station
+    restart: unless-stopped
+    privileged: true
+    network_mode: "host"
+    environment:
+      - GS_HOST=0.0.0.0
+      - GS_WS_PORT=8765
+      - GS_HTTP_PORT=8000
+      - LORA_BACKEND=auto
+      - LORA_PORT=/dev/ttyS0
+      - LORA_BAUD=9600
+      - LORA_FREQ_MHZ=868.125
+      - ROVER_IP_HOST=192.168.42.100
+      - ROVER_IP_WS_PORT=8765
+    volumes:
+      - /dev:/dev

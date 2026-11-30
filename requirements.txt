@@ -1,0 +1,14 @@
+# M.A.R. Ground Station Dependencies
+pyserial>=3.5
+websockets>=12.0
+aiohttp>=3.9.0
+requests>=2.31.0
+
+# Optional hardware libraries (present on DietPi / Raspberry Pi OS)
+# spidev>=3.6
+# RPi.GPIO>=0.7.1
+# gpiod>=2.1.0
+
+# Testing & Linting
+pytest>=7.4.0
+pytest-asyncio>=0.23.0
