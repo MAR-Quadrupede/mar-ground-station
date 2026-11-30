@@ -33,7 +33,7 @@ class GroundStationConfig:
     LORA_BACKEND: str = os.getenv("LORA_BACKEND", "auto").lower()  # auto, uart, spi, simulated
     LORA_PORT: str = os.getenv("LORA_PORT", "/dev/ttyS0")
     LORA_BAUD: int = int(os.getenv("LORA_BAUD", "9600"))
-    LORA_FREQ_MHZ: float = float(os.getenv("LORA_FREQ_MHZ", "868.125"))
+    LORA_FREQ_MHZ: float = float(os.getenv("LORA_FREQ_MHZ", "868.0"))
     LORA_TX_POWER_DBM: int = int(os.getenv("LORA_TX_POWER_DBM", "22"))
 
     # SX1262 SPI Pinout on Raspberry Pi 3/4 HAT
