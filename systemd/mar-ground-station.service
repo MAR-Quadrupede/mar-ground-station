@@ -14,8 +14,8 @@ Environment=LORA_BACKEND=auto
 Environment=LORA_PORT=/dev/ttyS0
 Environment=LORA_BAUD=9600
 Environment=LORA_FREQ_MHZ=868.125
-Environment=ROVER_IP_HOST=192.168.42.100
-Environment=ROVER_IP_WS_PORT=8765
+Environment=ROVER_IP_HOST=100.72.15.72
+Environment=ROVER_IP_WS_PORT=30765
 ExecStart=/opt/mar-ground-station/venv/bin/python -m groundstation.main
 Restart=always
 RestartSec=3

@@ -48,6 +48,8 @@ if [ -f "$CONFIG_TXT" ]; then
     # Ensure serial console is disabled so /dev/ttyS0 is free for LoRa HAT
     sed -i 's/console=serial0,[0-9]* //g' /boot/cmdline.txt 2>/dev/null || true
     sed -i 's/console=serial0,[0-9]* //g' /boot/firmware/cmdline.txt 2>/dev/null || true
+    systemctl disable --now serial-getty@ttyS0.service 2>/dev/null || true
+    systemctl disable --now serial-getty@ttyAMA0.service 2>/dev/null || true
     echo "✓ SPI e UART abilitati in $CONFIG_TXT"
 fi
 
@@ -67,7 +69,8 @@ systemctl unmask hostapd 2>/dev/null || true
 cp "$INSTALL_DIR/systemd/hostapd-dietpi.conf" /etc/hostapd/hostapd.conf
 sed -i 's|#DAEMON_CONF=""|DAEMON_CONF="/etc/hostapd/hostapd.conf"|' /etc/default/hostapd 2>/dev/null || true
 
-# Static IP for wlan0
+# Remove conflicting DietPi DHCP wlan0.conf and configure static AP on wlan0
+rm -f /etc/network/interfaces.d/wlan0.conf
 cat << 'EOF' > /etc/network/interfaces.d/wlan0-ap
 auto wlan0
 iface wlan0 inet static
@@ -75,10 +78,15 @@ iface wlan0 inet static
     netmask 255.255.255.0
 EOF
 
+ifdown wlan0 2>/dev/null || true
+ip link set wlan0 up 2>/dev/null || true
+ifup wlan0 2>/dev/null || ip addr replace 192.168.42.1/24 dev wlan0 || true
+
 cp "$INSTALL_DIR/systemd/dnsmasq-dietpi.conf" /etc/dnsmasq.d/mar-ap.conf
 
 sed -i "s|^wpa_passphrase=.*|wpa_passphrase=${WPA_PASSPHRASE}|" /etc/hostapd/hostapd.conf
 
+systemctl enable hostapd dnsmasq 2>/dev/null || true
 systemctl restart hostapd || true
 systemctl restart dnsmasq || true
 
