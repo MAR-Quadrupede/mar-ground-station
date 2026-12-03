@@ -64,13 +64,15 @@ def crc16_ccitt(data: bytes) -> int:
 
 
 # Precompiled Regex for ASCII telemetry frames
-# Example: [IMU] R:  1.2° P: -0.5° | [LiDAR] Fr: 138cm | [US]  14cm | [BATT] 16.2V || PATROL_FORWARD [MARCIA REGOLARE]
+# Supports both full sensor frames and partial/startup frames with '--' or omitted [US]/[BATT]:
+# Example 1: [IMU] R:  1.2° P: -0.5° | [LiDAR] Fr: 138cm | [US]  14cm | [BATT] 16.2V || PATROL_FORWARD [MARCIA REGOLARE]
+# Example 2: [IMU] R:  --  P:  --  | [LiDAR] Fr: --  || EMERGENCY_STOP [E-STOP OPERATORE] In attesa di resume
 RE_ASCII_FRAME = re.compile(
-    r"\[IMU\]\s*R:\s*([-\d\.]+)°?\s*P:\s*([-\d\.]+)°?\s*\|\s*"
-    r"\[LiDAR\]\s*Fr:\s*(\d+)(?:cm)?\s*\|\s*"
-    r"\[US\]\s*(\d+)(?:cm)?\s*\|\s*"
-    r"\[BATT\]\s*([\d\.]+)V?\s*\|\|\s*"
-    r"(\w+)(?:\s*\[(.*?)\])?"
+    r"\[IMU\]\s*R:\s*([-\d\.]+|--)\s*°?\s*P:\s*([-\d\.]+|--)\s*°?\s*\|\s*"
+    r"\[LiDAR\]\s*Fr:\s*(\d+|--)(?:cm)?\s*"
+    r"(?:\|\s*\[US\]\s*(\d+|--)(?:cm)?\s*)?"
+    r"(?:\|\s*\[BATT\]\s*([\d\.]+|--)V?\s*)?"
+    r"\|\|\s*(\w+)(?:\s*(.+))?"
 )
 
 # Alternative compact key-value regex
@@ -129,13 +131,31 @@ def parse_telemetry_frame(raw_data: bytes | str) -> Optional[Dict[str, Any]]:
     # 3. Try Standard Human-Readable ASCII frame
     match = RE_ASCII_FRAME.search(text)
     if match:
-        roll = float(match.group(1))
-        pitch = float(match.group(2))
-        front_cm = int(match.group(3))
-        us_cm = int(match.group(4))
-        batt_v = float(match.group(5))
+        def _opt_float(val: Optional[str], default: float = 0.0) -> float:
+            if not val or val == "--":
+                return default
+            try:
+                return float(val)
+            except ValueError:
+                return default
+
+        def _opt_int(val: Optional[str], default: int = 0) -> int:
+            if not val or val == "--":
+                return default
+            try:
+                return int(float(val))
+            except ValueError:
+                return default
+
+        roll = _opt_float(match.group(1), 0.0)
+        pitch = _opt_float(match.group(2), 0.0)
+        front_cm = _opt_int(match.group(3), 0)
+        us_cm = _opt_int(match.group(4), 0)
+        batt_v = _opt_float(match.group(5), 0.0)
         state = match.group(6)
-        reason = match.group(7) or "OK"
+        raw_reason = (match.group(7) or "OK").strip()
+        if raw_reason.startswith("[") and raw_reason.endswith("]"):
+            raw_reason = raw_reason[1:-1]
 
         return {
             "format": "ascii_v1",
@@ -146,7 +166,7 @@ def parse_telemetry_frame(raw_data: bytes | str) -> Optional[Dict[str, Any]]:
             },
             "ultrasonic": {"distance_cm": us_cm},
             "battery": {"voltage": batt_v},
-            "fsm": {"state": state, "reason": reason},
+            "fsm": {"state": state, "reason": raw_reason},
             "raw": text,
         }
 

@@ -43,6 +43,14 @@ class TestProtocol(unittest.TestCase):
         self.assertEqual(parsed["fsm"]["state"], "PATROL_FORWARD")
         self.assertEqual(parsed["fsm"]["reason"], "MARCIA REGOLARE")
 
+    def test_ascii_partial_frame_with_dashes(self):
+        frame = "[IMU] R:  --  P:  --  | [LiDAR] Fr: --  || EMERGENCY_STOP [E-STOP OPERATORE] In attesa di resume\n"
+        parsed = parse_telemetry_frame(frame)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["format"], "ascii_v1")
+        self.assertEqual(parsed["fsm"]["state"], "EMERGENCY_STOP")
+        self.assertIn("E-STOP OPERATORE", parsed["fsm"]["reason"])
+
     def test_json_frame(self):
         frame = '{"roll": 2.5, "pitch": -1.0, "front_cm": 85, "us_cm": 20, "batt_v": 15.8, "state": "OBSTACLE_AVOIDANCE"}'
         parsed = parse_telemetry_frame(frame)
