@@ -48,8 +48,8 @@ if [ -f "$CONFIG_TXT" ]; then
     # Ensure serial console is disabled so /dev/ttyS0 is free for LoRa HAT
     sed -i 's/console=serial0,[0-9]* //g' /boot/cmdline.txt 2>/dev/null || true
     sed -i 's/console=serial0,[0-9]* //g' /boot/firmware/cmdline.txt 2>/dev/null || true
-    systemctl disable --now serial-getty@ttyS0.service 2>/dev/null || true
-    systemctl disable --now serial-getty@ttyAMA0.service 2>/dev/null || true
+    systemctl disable --now serial-getty@ttyS0.service serial-getty@serial0.service serial-getty@ttyAMA0.service 2>/dev/null || true
+    systemctl mask serial-getty@ttyS0.service serial-getty@serial0.service 2>/dev/null || true
     echo "✓ SPI e UART abilitati in $CONFIG_TXT"
 fi
 
