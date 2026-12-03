@@ -55,7 +55,9 @@ fi
 
 echo "📁 [3/6] Preparazione directory applicazione in $INSTALL_DIR..."
 mkdir -p "$INSTALL_DIR"
-cp -r . "$INSTALL_DIR/"
+if [ "$(pwd -P)" != "$(cd "$INSTALL_DIR" && pwd -P)" ]; then
+    cp -r . "$INSTALL_DIR/"
+fi
 
 echo "🐍 [4/6] Creazione virtualenv Python e installazione dipendenze..."
 python3 -m venv "$INSTALL_DIR/venv"
