@@ -21,6 +21,7 @@ from .server.web_server import GroundStationWebServer
 class GroundStationApplication:
     def __init__(self):
         self.running = False
+        self._loop = None
         self.radio = None
         self.radio_client = None
         self.ip_client = None
@@ -76,18 +77,32 @@ class GroundStationApplication:
             port=config.HTTP_PORT,
         )
 
+    def _schedule_coro(self, coro):
+        """Safely schedule a coroutine onto the main asyncio event loop from any thread."""
+        if not self._loop or self._loop.is_closed():
+            return
+        try:
+            running_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            running_loop = None
+        if running_loop is self._loop:
+            self._loop.create_task(coro)
+        else:
+            asyncio.run_coroutine_threadsafe(coro, self._loop)
+
     def _on_telemetry_broadcast(self, telemetry):
         """Called whenever new telemetry arrives from either IP or LoRa."""
         if self.ws_hub and self.running:
-            asyncio.create_task(self.ws_hub.broadcast_telemetry(telemetry))
+            self._schedule_coro(self.ws_hub.broadcast_telemetry(telemetry))
 
     def _on_watchdog_safety_halt(self, reason: str):
         """Called if commander disconnects while rover is moving."""
         if self.router and self.running:
             print(f"🛑 [SUPERVISOR] Watchdog scattato ({reason}): invio comando di ARRESTO al Rover.")
-            asyncio.create_task(self.router.dispatch_command("STOP", source="WATCHDOG_SAFETY"))
+            self._schedule_coro(self.router.dispatch_command("STOP", source="WATCHDOG_SAFETY"))
 
     async def run(self):
+        self._loop = asyncio.get_running_loop()
         self.running = True
         self.watchdog.start()
         self.router.start()
@@ -104,6 +119,7 @@ class GroundStationApplication:
     async def shutdown(self):
         print("\n🛑 [GROUND STATION] Arresto controllato del sistema in corso...")
         self.running = False
+        self._loop = None
         if self.watchdog:
             self.watchdog.stop()
         if self.web_server:

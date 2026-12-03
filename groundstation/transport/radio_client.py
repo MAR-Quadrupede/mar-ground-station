@@ -41,11 +41,23 @@ class RadioLinkClient:
             if self.on_telemetry_received:
                 self.on_telemetry_received(telemetry)
 
+    def _sync_rf_metrics(self):
+        m = self.transceiver.metrics
+        state_store.update_rf_metrics(
+            rssi=m.rssi_dbm,
+            snr=m.snr_db,
+            tx_count=m.tx_count,
+            rx_count=m.rx_count,
+            link_alive=m.link_alive,
+            backend=self.transceiver.backend_name,
+        )
+
     def send_motion_command(self, cmd: str, param: str = "") -> bool:
         """Sends motion command to the Rover via LoRa."""
         frame_ascii = encode_command_ascii(cmd, param)
         ok = self.transceiver.send_str(frame_ascii)
         self._seq = (self._seq + 1) & 0xFF
+        self._sync_rf_metrics()
         return ok
 
     def send_estop(self, count: int = config.ESTOP_RETRANSMIT_COUNT) -> bool:
@@ -57,6 +69,7 @@ class RadioLinkClient:
             if ok:
                 success = True
             time.sleep(config.ESTOP_RETRANSMIT_DELAY_MS / 1000.0)
+        self._sync_rf_metrics()
         return success
 
     @property
