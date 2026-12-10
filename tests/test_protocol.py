@@ -58,6 +58,8 @@ def test_encode_command_ascii():
     assert encode_command_ascii("ESTOP") == "ESTOP\n"
     assert encode_command_ascii("E-STOP") == "ESTOP\n"
     assert encode_command_ascii("RESUME") == "CMD:RESUME\n"
+    assert encode_command_ascii("CMD:FORWARD", "50") == "CMD:FORWARD,50\n"
+    assert encode_command_ascii("CMD:FORWARD,50") == "CMD:FORWARD,50\n"
 
 
 def test_binary_v2_encoding_and_crc():

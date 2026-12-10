@@ -79,9 +79,15 @@ class DualTransportRouter:
     async def dispatch_command(self, cmd: str, param: str = "", source: str = "COMMANDER") -> bool:
         """
         Routes motion directives to the rover.
-        Uses active transport for normal operations, but broadcasts ESTOP to ALL transports.
+        Uses active transport for normal operations, but broadcasts ESTOP/RESUME to ALL transports.
         """
         clean_cmd = cmd.strip().upper()
+        if clean_cmd.startswith("CMD:"):
+            clean_cmd = clean_cmd[4:].strip()
+        if not param and "," in clean_cmd:
+            verb, embedded = clean_cmd.split(",", 1)
+            clean_cmd = verb.strip()
+            param = embedded.strip()
         state_store.record_command(clean_cmd, source)
 
         # 1. EMERGENCY STOP: Dual-Broadcast to BOTH IP and LoRa simultaneously!
@@ -96,6 +102,22 @@ class DualTransportRouter:
             loop = asyncio.get_event_loop()
             radio_future = loop.run_in_executor(None, self.radio_client.send_estop)
 
+            ok_ip = await ip_coro
+            ok_radio = await radio_future
+            return ok_ip or ok_radio
+
+        # 1b. RESUME: clear FSM latch on both transports
+        if clean_cmd in ("RESUME", "RESET"):
+            print(f"✅ [ROUTER] DUAL-BROADCAST RESUME DA {source}")
+            ip_coro = self.ip_client.send_command({
+                "type": "RESUME",
+                "reason": f"GROUND_STATION_{source}",
+                "timestamp": time.time(),
+            })
+            loop = asyncio.get_event_loop()
+            radio_future = loop.run_in_executor(
+                None, self.radio_client.send_motion_command, "RESUME", ""
+            )
             ok_ip = await ip_coro
             ok_radio = await radio_future
             return ok_ip or ok_radio

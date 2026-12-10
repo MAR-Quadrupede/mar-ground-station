@@ -83,7 +83,12 @@ class IpLinkClient:
         try:
             data = json.loads(raw_msg)
             topic = data.get("topic", "")
-            payload = data.get("data", {})
+            # Gateway wraps MQTT as {topic, payload, ts}; accept legacy "data" too
+            payload = data.get("payload")
+            if payload is None:
+                payload = data.get("data", {})
+            if not isinstance(payload, dict):
+                payload = {}
 
             telemetry_update: Dict[str, Any] = {}
 
@@ -92,7 +97,7 @@ class IpLinkClient:
                     "state": payload.get("state", "UNKNOWN"),
                     "reason": payload.get("reason", "IP_FSM"),
                 }
-            elif topic == "mar/imu/data":
+            elif topic in ("mar/imu/telemetry", "mar/imu/data", "mar/imu/raw"):
                 telemetry_update["imu"] = {
                     "roll": payload.get("roll", 0.0),
                     "pitch": payload.get("pitch", 0.0),
@@ -112,7 +117,23 @@ class IpLinkClient:
             if telemetry_update:
                 state_store.update_telemetry(telemetry_update, source="IP")
                 if self.on_telemetry_received:
-                    self.on_telemetry_received(telemetry_update)
+                    # Preserve MQTT envelope so commanders (dashboard) can consume topic/payload
+                    self.on_telemetry_received({
+                        **telemetry_update,
+                        "_envelope": {
+                            "topic": topic,
+                            "payload": payload,
+                            "ts": data.get("ts", time.time()),
+                        },
+                    })
+            elif topic.startswith("mar/") and self.on_telemetry_received:
+                self.on_telemetry_received({
+                    "_envelope": {
+                        "topic": topic,
+                        "payload": payload,
+                        "ts": data.get("ts", time.time()),
+                    },
+                })
 
         except Exception:
             pass

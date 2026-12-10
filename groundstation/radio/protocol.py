@@ -247,9 +247,16 @@ def _parse_binary_telemetry(data: bytes) -> Optional[Dict[str, Any]]:
 def encode_command_ascii(cmd: str, param: str = "") -> str:
     """Encode motion command or ESTOP as standard ASCII frame with trailing newline."""
     cmd_clean = cmd.strip().upper()
+    if cmd_clean.startswith("CMD:"):
+        cmd_clean = cmd_clean[4:].strip()
+    # Allow "FORWARD,50" style in the cmd field when param omitted
+    if not param and "," in cmd_clean:
+        verb, embedded = cmd_clean.split(",", 1)
+        cmd_clean = verb.strip()
+        param = embedded.strip()
     if cmd_clean in ("ESTOP", "E-STOP", "E_STOP", "STOP_EMERGENCY"):
         return "ESTOP\n"
-    if cmd_clean in ("RESUME", "CMD:RESUME", "RESET"):
+    if cmd_clean in ("RESUME", "RESET"):
         return "CMD:RESUME\n"
     if param:
         return f"CMD:{cmd_clean},{param}\n"

@@ -63,7 +63,7 @@ class CommanderWebSocketHub:
             await websocket.send(json.dumps({
                 "topic": "mar/groundstation/status",
                 "timestamp": time.time(),
-                "data": snapshot,
+                "payload": snapshot,
             }))
         except Exception:
             pass
@@ -85,11 +85,19 @@ class CommanderWebSocketHub:
         try:
             data = json.loads(raw_message)
         except Exception:
-            # Handle plain text command (e.g. from raw terminal)
+            # Plain text: "CMD:FORWARD,50" / "ESTOP" / "RESUME"
             clean = raw_message.strip().upper()
-            if clean:
-                self.watchdog.update_motion_state(clean)
-                await self.router.dispatch_command(clean, source="RAW_WS")
+            if not clean:
+                return
+            if clean.startswith("CMD:"):
+                clean = clean[4:].strip()
+            param = ""
+            if "," in clean and not clean.startswith("ESTOP"):
+                verb, embedded = clean.split(",", 1)
+                clean = verb.strip()
+                param = embedded.strip()
+            self.watchdog.update_motion_state(clean)
+            await self.router.dispatch_command(clean, param, source="RAW_WS")
             return
 
         msg_type = str(data.get("type", "")).upper()
@@ -109,7 +117,7 @@ class CommanderWebSocketHub:
                 await self.broadcast({
                     "topic": "mar/groundstation/transport",
                     "timestamp": now,
-                    "data": {"mode": mode, "active_transport": active},
+                    "payload": {"mode": mode, "active_transport": active},
                 })
             return
 
@@ -121,7 +129,18 @@ class CommanderWebSocketHub:
             await self.broadcast({
                 "topic": "mar/safety/estop",
                 "timestamp": now,
-                "data": {"reason": reason, "triggered_by": "COMMANDER"},
+                "payload": {"reason": reason, "triggered_by": "COMMANDER"},
+            })
+            return
+
+        # 3b. Explicit resume after ESTOP latch
+        if msg_type in ("RESUME", "RESET"):
+            reason = data.get("reason", "OPERATOR_RESUME")
+            await self.router.dispatch_command("RESUME", source="COMMANDER_UI")
+            await self.broadcast({
+                "topic": "mar/safety/resume",
+                "timestamp": now,
+                "payload": {"reason": reason, "triggered_by": "COMMANDER"},
             })
             return
 
@@ -130,6 +149,8 @@ class CommanderWebSocketHub:
             cmd_data = data.get("data", {})
             cmd = str(cmd_data.get("cmd", "")).upper()
             param = str(cmd_data.get("param", ""))
+            if cmd.startswith("CMD:"):
+                cmd = cmd[4:].strip()
 
             # Quick debounce (100ms) for identical motion commands
             if cmd == self._last_cmd and (now - self._last_cmd_time) < 0.10:
@@ -162,11 +183,24 @@ class CommanderWebSocketHub:
     async def broadcast_telemetry(self, telemetry: Dict[str, Any]):
         """Enriches and broadcasts rover telemetry towards all connected commanders."""
         snapshot = state_store.get_snapshot()
+        envelope = telemetry.get("_envelope") if isinstance(telemetry, dict) else None
+        if isinstance(envelope, dict) and envelope.get("topic"):
+            # IP path: forward original MQTT envelope so dashboard applyPacket works
+            await self.broadcast({
+                "topic": envelope["topic"],
+                "payload": envelope.get("payload", {}),
+                "ts": envelope.get("ts", time.time()),
+                "active_transport": snapshot["active_transport"],
+            })
+            return
+
+        # LoRa / aggregated path
+        rover = {k: v for k, v in telemetry.items() if k != "_envelope"} if isinstance(telemetry, dict) else telemetry
         msg = {
             "topic": "mar/groundstation/telemetry",
             "timestamp": time.time(),
-            "data": {
-                "rover": telemetry,
+            "payload": {
+                "rover": rover,
                 "active_transport": snapshot["active_transport"],
                 "rf": snapshot["rf_metrics"],
                 "ip": snapshot["ip_metrics"],
