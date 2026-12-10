@@ -1,16 +1,17 @@
 # M.A.R. — Ground Station (`mar-ground-station`)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platform: DietPi](https://img.shields.io/badge/Platform-DietPi%20%7C%20RPi%203%2F4-green.svg)](https://dietpi.com)
-[![Radio: LoRa 868MHz](https://img.shields.io/badge/Radio-LoRa%20868.125MHz%20(SX1262)-orange.svg)](https://www.waveshare.com/wiki/SX1262_868M_LoRa_HAT)
+Nodo operativo da campo: Raspberry Pi 3/4 + **DietPi** + HAT **Waveshare SX1262 (868 MHz)**.
 
-La **Ground Station M.A.R.** è il nodo operativo da campo della piattaforma robotica autonoma **M.A.R.** (Modello Autonomo Robotico). 
+Intermedia i dispositivi di comando (`mar-mobile`, `mar-dashboard`) e il rover.  
+In modalità **AUTO** usa **LoRa come main link** e l’IP come fallback. Servizio **headless** (REST + WebSocket).
 
-Funge da intermediario e server centrale autonomo tra i dispositivi di comando ("Comandante": Smartphone con `mar-mobile`, Laptop con `mar-dashboard`, o qualsiasi browser web) e il robot quadrupede.
+Documentazione protocollo completa: [`../LORA_GROUND_LINK.md`](../LORA_GROUND_LINK.md).  
+Hardware HAT: [`HARDWARE_SETUP.md`](HARDWARE_SETUP.md).  
+Architettura di sistema: [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 ---
 
-## Architettura a Doppio Trasporto (Dual-Transport Fallback)
+## Architettura dual-transport
 
 ```
                        ┌──────────────────────────────────────────────┐
@@ -26,7 +27,7 @@ Funge da intermediario e server centrale autonomo tra i dispositivi di comando (
                     │  [REST API HTTP:8000]    [WebSocket Server:8765]   │
                     │  [Commander Watchdog]    [State & Metrics Store]   │
                     │                                                    │
-                    │           Dual-Transport Router & Arbitrator       │
+                    │           DualTransportRouter & Arbitrator         │
                     └─────────────────┬──────────────────┬───────────────┘
                                       │                  │
                 [MAIN LINK PRIMARIO]  │                  │ [FALLBACK TRASPARENTE]
@@ -39,57 +40,132 @@ Funge da intermediario e server centrale autonomo tra i dispositivi di comando (
                        └──────────────┬───────┘  └──────────────┬───────┘
                                       │                         │
                                       └────────────┬────────────┘
-                                                   │
                                                    ▼
                                     ┌─────────────────────────────┐
-                                    │    ROVER QUADRUPEDE M.A.R.   │
-                                    │  (mar-gateway & Bus MQTT)   │
+                                    │    ROVER — mar-gateway/MQTT │
                                     └─────────────────────────────┘
 ```
 
-### Caratteristiche Principali:
-1. **Wi-Fi Hotspot Integrato Standalone**: Genera la propria rete Wi-Fi protetta `MAR-GROUND-STATION` (`192.168.42.1`). Non richiede router esterni né connessione internet per l'operatività tattica.
-2. **LoRa 868 MHz come Main Link Primario**: Tutto il traffico di controllo e telemetria opera primariamente via radiofrequenza a lungo raggio LoRa.
-3. **Fallback Trasparente su IP**: Se il ponte radio LoRa non è disponibile o in scenari con rete ad alta velocità disponibile, commuta in automatico su canale IP.
-4. **Endpoint Compatibili per App Mobile e Dashboard**: `mar-mobile` e `mar-dashboard` si collegano nativamente all'endpoint WebSocket standard `ws://192.168.42.1:8765` e REST su porta `8000`.
-5. **E-STOP Ridondante ad Altissima Priorità**: L'arresto di emergenza viene trasmesso simultaneamente su **entrambi i canali (LoRa con burst x3 e IP)** per garantire l'arresto immediato dei motori.
-6. **Commander Watchdog (Dead-Man's Switch)**: Se il comandante perde il collegamento Wi-Fi mentre il cane è in moto, la Ground Station invia automaticamente un comando di arresto di sicurezza entro 1.5 secondi.
+### Caratteristiche
+
+1. Hotspot `MAR-GROUND-STATION` (`192.168.42.1`) — nessuna SIM/router esterni.
+2. LoRa 868 MHz **primario** in AUTO; IP fallback trasparente.
+3. Endpoint compatibili: WS `8765`, REST `8000`.
+4. E-STOP dual-broadcast (IP + LoRa ×3 @ 25 ms).
+5. Commander watchdog **1.5 s** in moto → `STOP`.
+6. Headless: niente UI web statica; client = mobile/dashboard.
+7. Duty-cycle tracking ETSI 1%.
+
+### Modalità transport
+
+| Mode | Comportamento |
+| :--- | :--- |
+| `AUTO` | LoRa se vivo, altrimenti IP |
+| `FORCE_LORA` / `FORCE_IP` | Forzato |
+| Comandi normali | Solo transport attivo |
+| ESTOP | Sempre entrambi |
+
+Cambio: `POST /api/transport` o WS `SET_TRANSPORT`.
 
 ---
 
-## Installazione Rapida su DietPi
+## Endpoint
 
-1. Scarica l'immagine ufficiale [DietPi per Raspberry Pi](https://dietpi.com) e flashala su microSD.
-2. Inserisci la microSD nel Raspberry Pi 3/4 con il Waveshare SX1262 LoRa HAT montato.
-3. Clona questa repository sul Raspberry Pi:
-   ```bash
-   git clone https://github.com/MAR-Quadrupede/mar-ground-station.git /opt/mar-ground-station
-   cd /opt/mar-ground-station
-   ```
-4. Esegui lo script di configurazione automatica:
-   ```bash
-   sudo ./scripts/setup_dietpi.sh
-   ```
-   Lo script configurerà l'hotspot Wi-Fi, abiliterà SPI/UART, installerà i pacchetti e avvierà il servizio `mar-ground-station.service`.
+### REST `:8000`
+
+| Metodo | Path | Funzione |
+| :--- | :--- | :--- |
+| GET | `/`, `/health` | Health |
+| GET | `/api/status` | Snapshot + RF/IP/commander metrics |
+| GET | `/api/telemetry` | Ultimo snapshot rover |
+| POST | `/api/command` | `{cmd, param?}` |
+| POST | `/api/estop` | Emergenza |
+| POST | `/api/transport` | `{mode}` |
+
+### WebSocket `:8765`
+
+Inbound: `HEARTBEAT`/`PING`, `MOTION_CMD`, `ESTOP`, `SET_TRANSPORT`.  
+Outbound: `mar/groundstation/status|telemetry|transport`, eventi safety.
+
+Esempio:
+
+```json
+{"type":"MOTION_CMD","data":{"cmd":"FORWARD","param":"50"}}
+{"type":"ESTOP"}
+```
+
+Default fallback IP rover: `192.168.42.100:8765` (`config.py`).
 
 ---
 
-## Utilizzo sul Campo
+## Installazione su DietPi
 
-1. Accendi la Ground Station (tramite alimentatore USB o qualsiasi powerbank 5V/2.5A+).
-2. Sullo smartphone o laptop del Comandante, collegati alla rete Wi-Fi:
-   - **SSID**: `MAR-GROUND-STATION`
-   - **Chiave WPA**: `mar_field_access`
-3. Avvia l'app `mar-mobile` o apri `mar-dashboard`:
-   - L'endpoint principale è configurato su `ws://192.168.42.1:8765` (WebSocket) e `http://192.168.42.1:8000` (REST).
-   - In `mar-mobile`, seleziona il profilo server preimpostato **Ground Station Field AP (192.168.42.1)**.
+1. Flash DietPi su microSD; montare HAT SX1262 **con antenna**.
+2. Clona e provisiona:
+
+```bash
+git clone https://github.com/MAR-Quadrupede/mar-ground-station.git /opt/mar-ground-station
+cd /opt/mar-ground-station
+sudo ./scripts/setup_dietpi.sh
+```
+
+Lo script abilita UART/SPI, dipendenze, hotspot `hostapd`/`dnsmasq`, unit `mar-ground-station.service`.
+
+Ponticelli UART vs SPI: [`HARDWARE_SETUP.md`](HARDWARE_SETUP.md).
 
 ---
 
-## Tool di Diagnostica Radio da Terminale
+## Utilizzo sul campo
 
-Per verificare il link radio direttamente da SSH sul Raspberry Pi della Ground Station:
+1. Accendi la GS (5 V ≥ 2.5 A).
+2. Collega il comandante al Wi‑Fi `MAR-GROUND-STATION`.
+3. Avvia `mar-mobile` profilo **`field`** oppure punta la dashboard a:
+   - `ws://192.168.42.1:8765`
+   - `http://192.168.42.1:8000`
+4. Verifica `curl http://192.168.42.1:8000/health`.
+5. Sul rover: `LORA_ENABLED=true` + HAT montato.
+6. Prova STOP / FORWARD / ESTOP; video su IP (`:30080`), non su LoRa.
+
+Dettaglio checklist e frame radio: [`../LORA_GROUND_LINK.md`](../LORA_GROUND_LINK.md).
+
+---
+
+## Radio e protocollo (sintesi)
+
+Downlink tipico (~1 Hz):
+
+```text
+[IMU] R:  1.2° P: -0.5° | [LiDAR] Fr:138cm | [US]  14cm | [BATT] 16.2V || PATROL_FORWARD [...]
+```
+
+Uplink: `ESTOP`, `CMD:FORWARD,50`, `CMD:STOP`, `CMD:TURN_*`, …  
+Backend: `auto` → SX1262 UART/SPI / `simulated`.
+
+---
+
+## Diagnostica e test
+
 ```bash
 /opt/mar-ground-station/venv/bin/python scripts/test_radio_link.py
+python tests/run_tests.py
 ```
-Mostra RSSI, SNR, telemetria decodificata in tempo reale e permette l'invio interattivo di comandi di marcia ed E-STOP.
+
+---
+
+## Struttura
+
+```text
+mar-ground-station/
+├── groundstation/
+│   ├── main.py
+│   ├── config.py
+│   ├── core/          # state_store, watchdog, command_queue
+│   ├── radio/         # SX1262, protocol, duty_cycle, factory
+│   ├── transport/     # DualTransportRouter, IP client
+│   └── server/        # REST + WebSocket hub
+├── scripts/
+├── systemd/
+├── tests/
+├── HARDWARE_SETUP.md
+└── README.md
+```
