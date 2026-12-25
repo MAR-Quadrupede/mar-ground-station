@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+[[ ${SSH_CONNECTION:-} == '192.168.42.1 '* ]]
 read -r name sha extra
 [[ -z $extra && $sha =~ ^[0-9a-f]{40}$ ]]
 k=(/usr/local/bin/k3s kubectl -n mar-system)
