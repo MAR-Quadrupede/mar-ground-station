@@ -5,7 +5,7 @@ export HOME=/var/lib/mar-rover-relay
 cd "$HOME"
 exec 9>.lock
 flock -n 9 || exit 0
-stage=$(mktemp -d)
+stage=$(mktemp -d "$HOME/stage.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 cd "$stage"
 fetch() { curl -fLsS --retry 1 --connect-timeout 10 --max-time 1200 "$@"; }
