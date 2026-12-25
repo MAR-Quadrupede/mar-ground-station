@@ -3,7 +3,8 @@ Integration tests for REST API endpoints and state store.
 """
 
 import pytest
-from aiohttp import web
+import pytest_asyncio
+from aiohttp.test_utils import TestClient, TestServer
 from groundstation.server.web_server import GroundStationWebServer
 from groundstation.core.state_store import state_store
 from groundstation.core.watchdog import CommanderWatchdog
@@ -13,8 +14,8 @@ from groundstation.transport.ip_client import IpLinkClient
 from groundstation.radio.simulated import SimulatedRadio
 
 
-@pytest.fixture
-def cli(event_loop, aiohttp_client):
+@pytest_asyncio.fixture
+async def cli():
     radio = SimulatedRadio(auto_generate_telemetry=False)
     radio.open()
     radio_client = RadioLinkClient(radio)
@@ -24,7 +25,8 @@ def cli(event_loop, aiohttp_client):
     watchdog = CommanderWatchdog(timeout_s=1.0)
 
     server = GroundStationWebServer(router=router, watchdog=watchdog, port=8888)
-    return event_loop.run_until_complete(aiohttp_client(server.app))
+    async with TestClient(TestServer(server.app)) as client:
+        yield client
 
 
 @pytest.mark.asyncio
