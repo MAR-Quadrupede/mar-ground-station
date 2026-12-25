@@ -65,6 +65,22 @@ async def test_operator_endpoints_reject_cleartext(cli, monkeypatch):
         response = await cli.post(f"/api/{path}", headers={"Authorization": f"Bearer {key}"})
         assert response.status == 503
     assert (await cli.get("/health")).status == 200
+    assert (await cli.get("/api/camera/left")).status == 503
+
+
+@pytest.mark.asyncio
+async def test_camera_only_allows_stereo_sides(monkeypatch):
+    from groundstation.server import camera
+
+    camera_upstream = AsyncMock(return_value=web.Response(body=b'jpeg', content_type='image/jpeg'))
+    monkeypatch.setattr(camera, 'read_camera', camera_upstream)
+    request = Mock(match_info={'side': 'other'})
+    with pytest.raises(web.HTTPNotFound):
+        await camera.camera_snapshot(request)
+    camera_upstream.assert_not_called()
+    request.match_info = {'side': 'right'}
+    assert (await camera.camera_snapshot(request)).content_type == 'image/jpeg'
+    camera_upstream.assert_awaited_once_with('right')
 
 
 @pytest.mark.asyncio

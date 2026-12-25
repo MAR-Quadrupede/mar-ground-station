@@ -10,6 +10,7 @@ from ..core.state_store import state_store
 from ..core.watchdog import CommanderWatchdog
 from ..transport.dual_transport_router import DualTransportRouter
 from ..config import config
+from .camera import camera_snapshot
 from .operator_auth import operator_provisioned, operator_tls, require_operator, valid_operator
 
 
@@ -37,6 +38,7 @@ class GroundStationWebServer:
         self.app.router.add_get("/health", self._handle_root)
         self.app.router.add_get("/api/status", self._handle_status)
         self.app.router.add_get("/api/telemetry", self._handle_telemetry)
+        self.app.router.add_get("/api/camera/{side}", camera_snapshot)
         self.app.router.add_post("/api/operator/session", self._handle_operator_session)
         self.app.router.add_post("/api/command", self._handle_command)
         self.app.router.add_post("/api/estop", self._handle_estop)

@@ -32,7 +32,7 @@ def valid_operator(header):
 
 @web.middleware
 async def require_operator(request, handler):
-    if request.method == "POST":
+    if request.method == "POST" or request.path.startswith("/api/camera/"):
         if not request.secure or not operator_provisioned():
             raise web.HTTPServiceUnavailable(text="Operator access not provisioned over TLS")
         if not valid_operator(request.headers.get("Authorization")):
