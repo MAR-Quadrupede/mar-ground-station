@@ -141,6 +141,16 @@ Downlink tipico (~1 Hz):
 Uplink: `ESTOP`, `CMD:FORWARD,50`, `CMD:STOP`, `CMD:TURN_*`, …  
 Backend: `auto` → SX1262 UART/SPI / `simulated`.
 
+### Video per l’app mobile
+
+`GET /api/camera/{left|right}` su HTTPS `8000` richiede il Bearer token operatore. La GS preleva gli snapshot JPEG dal rover sul NodePort interno `30080`; l’app non contatta il rover direttamente.
+
+### Strumenti di collaudo sul Mac
+
+- `python3 scripts/watch_station.py --ca /percorso/CA.pem`: monitor HTTPS in sola lettura. Mostra l’ultimo comando visto dalla GS e il tempo della richiesta di stato Mac–GS, non una conferma del rover.
+- `python3 scripts/simulate_station.py --help`: simulatore HTTPS/WSS separato (`aiohttp`), senza accesso a rover, radio o motori. Usa certificati dedicati e imposta `MAR_SIM_KEY` con una chiave temporanea distinta da quella reale. Si avvia di default su loopback; per iPhone scegli esplicitamente l’IP LAN del Mac.
+- `/api/simulator/rearm` esiste solo nel simulatore. Non è un percorso di riarmo per il rover reale.
+
 ---
 
 ## Diagnostica e test
