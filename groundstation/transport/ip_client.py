@@ -5,6 +5,7 @@ Connects to the Rover's mar-gateway over high-speed IP (Ethernet / Wi-Fi / Tails
 
 import asyncio
 import json
+import math
 import time
 from typing import Callable, Optional, Dict, Any
 from ..core.state_store import state_store
@@ -97,11 +98,10 @@ class IpLinkClient:
                     "state": payload.get("state", "UNKNOWN"),
                     "reason": payload.get("reason", "IP_FSM"),
                 }
-            elif topic in ("mar/imu/telemetry", "mar/imu/data", "mar/imu/raw"):
-                telemetry_update["imu"] = {
-                    "roll": payload.get("roll", 0.0),
-                    "pitch": payload.get("pitch", 0.0),
-                }
+            elif topic in ("mar/imu/telemetry", "mar/imu/data"):
+                roll, pitch = payload.get("roll"), payload.get("pitch")
+                if all(type(angle) in (int, float) and math.isfinite(angle) for angle in (roll, pitch)):
+                    telemetry_update["imu"] = {"roll": roll, "pitch": pitch}
             elif topic == "mar/lidar/scan":
                 front_m = payload.get("front_distance_m", 0.0)
                 telemetry_update["lidar"] = {

@@ -24,22 +24,24 @@ async def test_dual_transport_router_auto_fallback():
     router = DualTransportRouter(radio_client=radio_client, ip_client=ip_client)
     router.start()
 
-    # In AUTO mode with IP disconnected, active transport must be LORA
     state_store.transport_mode = "AUTO"
-    active = router._update_active_transport()
-    assert active == "LORA"
-    assert state_store.active_transport == "LORA"
-
-    # Dispatch normal motion command -> must go through radio
-    ok = await router.dispatch_command("FORWARD", "50", source="TEST")
-    assert ok is True
-    assert radio.metrics.tx_count >= 1
-
-    # LoRa is the primary main link: even with IP connected, active stays LORA
+    assert router._update_active_transport() == "DISCONNECTED"
+    received = []
+    router.on_telemetry_broadcast = received.append
     ip_client.is_connected = True
-    active_lora = router._update_active_transport()
-    assert active_lora == "LORA"
+    message = '{"topic":"mar/imu/telemetry","payload":{"roll":-72,"pitch":43}}'
+    ip_client._process_rover_message(message)
+    assert state_store.active_transport == "IP"
+    assert received[-1]["imu"] == {"roll": -72, "pitch": 43}
+    ip_client._process_rover_message('{"topic":"mar/imu/raw","payload":{"ax":1}}')
+    assert state_store.get_snapshot()["telemetry"]["imu"] == {"roll": -72, "pitch": 43}
+
+    radio.inject_receive(b"[IMU] R: 0.0 P: 0.0 | [LiDAR] Fr: 100cm | [US] 10cm | [BATT] 16.0V || READY [OK]\n")
     assert state_store.active_transport == "LORA"
+    radio_client._last_telem_mono -= 4
+    router.refresh_link_status()
+    assert radio.is_open and state_store.active_transport == "IP"
+    assert not state_store.get_snapshot()["rf_metrics"]["link_alive"]
 
     # When radio drops, router automatically falls back to IP
     radio.close()

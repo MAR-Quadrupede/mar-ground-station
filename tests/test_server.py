@@ -18,6 +18,7 @@ def cli(event_loop, aiohttp_client):
     radio = SimulatedRadio(auto_generate_telemetry=False)
     radio.open()
     radio_client = RadioLinkClient(radio)
+    radio.inject_receive(b"[IMU] R: 0.0 P: 0.0 | [LiDAR] Fr: 100cm | [US] 10cm | [BATT] 16.0V || READY [OK]\n")
     ip_client = IpLinkClient(rover_host="127.0.0.1", rover_port=9999)
     router = DualTransportRouter(radio_client=radio_client, ip_client=ip_client)
     watchdog = CommanderWatchdog(timeout_s=1.0)

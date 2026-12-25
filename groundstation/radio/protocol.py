@@ -68,7 +68,7 @@ def crc16_ccitt(data: bytes) -> int:
 # Example 1: [IMU] R:  1.2° P: -0.5° | [LiDAR] Fr: 138cm | [US]  14cm | [BATT] 16.2V || PATROL_FORWARD [MARCIA REGOLARE]
 # Example 2: [IMU] R:  --  P:  --  | [LiDAR] Fr: --  || EMERGENCY_STOP [E-STOP OPERATORE] In attesa di resume
 RE_ASCII_FRAME = re.compile(
-    r"\[IMU\]\s*R:\s*([-\d\.]+|--)\s*°?\s*P:\s*([-\d\.]+|--)\s*°?\s*\|\s*"
+    r"\[IMU\]\s*R:\s*([+-]?\d+(?:\.\d+)?|--)\s*°?\s*P:\s*([+-]?\d+(?:\.\d+)?|--)\s*°?\s*\|\s*"
     r"\[LiDAR\]\s*Fr:\s*(\d+|--)(?:cm)?\s*"
     r"(?:\|\s*\[US\]\s*(\d+|--)(?:cm)?\s*)?"
     r"(?:\|\s*\[BATT\]\s*([\d\.]+|--)V?\s*)?"

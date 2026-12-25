@@ -13,7 +13,7 @@ from groundstation.radio.protocol import (
 
 
 def test_parse_ascii_standard_frame():
-    frame = "[IMU] R:  1.2° P: -0.5° | [LiDAR] Fr: 142cm | [US]  14cm | [BATT] 16.2V || PATROL_FORWARD [MARCIA REGOLARE]\n"
+    frame = "[IMU] R: +1.2° P: -0.5° | [LiDAR] Fr: 142cm | [US]  14cm | [BATT] 16.2V || PATROL_FORWARD [MARCIA REGOLARE]\n"
     parsed = parse_telemetry_frame(frame)
     assert parsed is not None
     assert parsed["format"] == "ascii_v1"

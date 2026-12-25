@@ -182,25 +182,11 @@ class TestDualTransportRouter(unittest.IsolatedAsyncioTestCase):
 
         state_store.transport_mode = "AUTO"
         active = router._update_active_transport()
-        self.assertEqual(active, "LORA")
-        self.assertEqual(state_store.active_transport, "LORA")
-
-        ok = await router.dispatch_command("FORWARD", "50", source="UNITTEST")
-        self.assertTrue(ok)
-        self.assertGreaterEqual(radio.metrics.tx_count, 1)
-
-        # LoRa is the primary main link
-        self.assertEqual(active, "LORA")
-        self.assertEqual(state_store.active_transport, "LORA")
-
-        ok = await router.dispatch_command("FORWARD", "50", source="UNITTEST")
-        self.assertTrue(ok)
-        self.assertGreaterEqual(radio.metrics.tx_count, 1)
-
-        # When IP connects, LoRa remains primary main link in AUTO mode
+        self.assertEqual(active, "DISCONNECTED")
         ip_client.is_connected = True
-        active_auto = router._update_active_transport()
-        self.assertEqual(active_auto, "LORA")
+        self.assertEqual(router._update_active_transport(), "IP")
+        radio.inject_receive(b"[IMU] R: 0.0 P: 0.0 | [LiDAR] Fr: 100cm | [US] 10cm | [BATT] 16.0V || READY [OK]\n")
+        self.assertEqual(router._update_active_transport(), "LORA")
 
         # If LoRa radio is closed/down, router falls back to IP
         radio.close()

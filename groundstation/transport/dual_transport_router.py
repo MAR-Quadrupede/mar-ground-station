@@ -45,7 +45,7 @@ class DualTransportRouter:
             active = "IP" if self.ip_client.is_connected else "DISCONNECTED"
         else:
             # AUTO MODE: LoRa is the PRIMARY main link; IP is the transparent fallback
-            if self.radio_client.is_link_alive or self.radio_client.transceiver.is_open:
+            if self.radio_client.is_link_alive:
                 active = "LORA"
             elif self.ip_client.is_connected:
                 active = "IP"
@@ -58,6 +58,10 @@ class DualTransportRouter:
             state_store.set_active_transport(active)
 
         return active
+
+    def refresh_link_status(self):
+        self.radio_client.refresh_metrics()
+        self._update_active_transport()
 
     def _on_ip_connection_changed(self, connected: bool):
         self._update_active_transport()
@@ -138,8 +142,11 @@ class DualTransportRouter:
             }
             return await self.ip_client.send_command(payload)
 
-        elif active == "LORA":
-            # Send ASCII over LoRa
+        elif active == "LORA" or (
+            state_store.transport_mode == "AUTO" and clean_cmd == "STOP"
+            and self.radio_client.transceiver.is_open
+        ):
+            # Preserve a best-effort STOP in AUTO when neither link is confirmed.
             loop = asyncio.get_event_loop()
             return await loop.run_in_executor(None, self.radio_client.send_motion_command, clean_cmd, param)
 

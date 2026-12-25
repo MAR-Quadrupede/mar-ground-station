@@ -114,6 +114,7 @@ class GroundStationApplication:
 
         # Keep running until cancelled
         while self.running:
+            self.router.refresh_link_status()
             await asyncio.sleep(1.0)
 
     async def shutdown(self):
