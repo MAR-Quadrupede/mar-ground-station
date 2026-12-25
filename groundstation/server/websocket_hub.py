@@ -11,6 +11,7 @@ from ..core.state_store import state_store
 from ..core.watchdog import CommanderWatchdog
 from ..transport.dual_transport_router import DualTransportRouter
 from ..config import config
+from .operator_auth import operator_tls, valid_operator
 
 try:
     import websockets
@@ -33,6 +34,7 @@ class CommanderWebSocketHub:
         self.clients: Set = set()
         self._server = None
         self._running = False
+        self.tls = operator_tls()
         self._last_cmd: str = ""
         self._last_cmd_time: float = 0.0
 
@@ -48,10 +50,21 @@ class CommanderWebSocketHub:
             self.port,
             ping_interval=10,
             ping_timeout=5,
+            ssl=self.tls,
         )
         print(f"✓ [WS HUB] In ascolto per Comandanti (Dashboard/Mobile/Web) su ws://{self.host}:{self.port}")
 
     async def _handle_client(self, websocket):
+        try:
+            if not self.tls:
+                raise ValueError("TLS required")
+            raw = await asyncio.wait_for(websocket.recv(), timeout=4)
+            message = json.loads(raw)
+            if message.get("type") != "AUTH" or not valid_operator(message.get("authorization")):
+                raise ValueError("Unauthorized")
+        except Exception:
+            await websocket.close(code=1008, reason="Operator authorization required")
+            return
         self.clients.add(websocket)
         state_store.set_connected_commanders(len(self.clients))
         client_addr = websocket.remote_address
@@ -70,6 +83,9 @@ class CommanderWebSocketHub:
 
         try:
             async for raw_message in websocket:
+                if not valid_operator(message.get("authorization")):
+                    await websocket.close(code=1008, reason="Operator authorization required")
+                    break
                 await self._process_commander_message(raw_message, websocket)
         except Exception:
             pass

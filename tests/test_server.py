@@ -4,7 +4,11 @@ Integration tests for REST API endpoints and state store.
 
 import pytest
 import pytest_asyncio
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
+from groundstation.server.operator_auth import require_operator
+from groundstation.server.websocket_hub import CommanderWebSocketHub
+from unittest.mock import AsyncMock, Mock
 from groundstation.server.web_server import GroundStationWebServer
 from groundstation.core.state_store import state_store
 from groundstation.core.watchdog import CommanderWatchdog
@@ -54,13 +58,57 @@ async def test_api_telemetry_endpoint(cli):
 
 
 @pytest.mark.asyncio
-async def test_api_command_and_estop(cli):
-    resp_cmd = await cli.post("/api/command", json={"cmd": "FORWARD", "param": "50"})
-    assert resp_cmd.status == 200
-    res_json = await resp_cmd.json()
-    assert res_json["success"] is True
+async def test_operator_endpoints_reject_cleartext(cli, monkeypatch):
+    key = "a" * 43
+    monkeypatch.setenv("GS_OPERATOR_KEY", key)
+    for path in ("operator/session", "command", "estop", "transport"):
+        response = await cli.post(f"/api/{path}", headers={"Authorization": f"Bearer {key}"})
+        assert response.status == 503
+    assert (await cli.get("/health")).status == 200
 
-    resp_estop = await cli.post("/api/estop")
-    assert resp_estop.status == 200
-    estop_json = await resp_estop.json()
-    assert estop_json["action"] == "ESTOP_TRIGGERED"
+
+@pytest.mark.asyncio
+async def test_operator_requires_valid_key_over_tls(monkeypatch):
+    key = "b" * 43
+    monkeypatch.setenv("GS_OPERATOR_KEY", key)
+
+    async def accept(_):
+        return web.Response(status=204)
+
+    for value in (None, "Bearer invalid", f"Bearer {key}"):
+        request = make_mocked_request("POST", "/api/operator/session",
+                                      headers={"Authorization": value} if value else {}, sslcontext=True)
+        if value == f"Bearer {key}":
+            assert (await require_operator(request, accept)).status == 204
+        else:
+            with pytest.raises(web.HTTPUnauthorized):
+                await require_operator(request, accept)
+
+
+@pytest.mark.asyncio
+async def test_ws_auth_precedes_watchdog_and_commands(monkeypatch):
+    monkeypatch.setenv("GS_OPERATOR_KEY", "b" * 43)
+    watchdog = Mock()
+    hub = CommanderWebSocketHub(router=Mock(), watchdog=watchdog)
+    hub.tls = object()
+    client = Mock()
+    client.recv = AsyncMock(return_value='{"type":"HEARTBEAT"}')
+    client.close = AsyncMock()
+    await hub._handle_client(client)
+    client.close.assert_awaited_once_with(code=1008, reason="Operator authorization required")
+    watchdog.feed.assert_not_called()
+    assert not hub.clients
+
+
+@pytest.mark.asyncio
+async def test_ws_valid_operator_receives_status(monkeypatch):
+    monkeypatch.setenv("GS_OPERATOR_KEY", "b" * 43)
+    hub = CommanderWebSocketHub(router=Mock(), watchdog=Mock())
+    hub.tls = object()
+    client = AsyncMock()
+    client.recv.return_value = '{"type":"AUTH","authorization":"Bearer ' + "b" * 43 + '"}'
+    client.__aiter__.return_value = []
+    await hub._handle_client(client)
+    client.close.assert_not_awaited()
+    assert "mar/groundstation/status" in client.send.await_args.args[0]
+    assert not hub.clients

@@ -10,6 +10,7 @@ from ..core.state_store import state_store
 from ..core.watchdog import CommanderWatchdog
 from ..transport.dual_transport_router import DualTransportRouter
 from ..config import config
+from .operator_auth import operator_provisioned, operator_tls, require_operator, valid_operator
 
 
 class GroundStationWebServer:
@@ -24,7 +25,8 @@ class GroundStationWebServer:
         self.watchdog = watchdog
         self.host = host
         self.port = port
-        self.app = web.Application()
+        self.tls = operator_tls()
+        self.app = web.Application(middlewares=[require_operator])
         self._runner = None
         self._site = None
         self._setup_routes()
@@ -35,9 +37,13 @@ class GroundStationWebServer:
         self.app.router.add_get("/health", self._handle_root)
         self.app.router.add_get("/api/status", self._handle_status)
         self.app.router.add_get("/api/telemetry", self._handle_telemetry)
+        self.app.router.add_post("/api/operator/session", self._handle_operator_session)
         self.app.router.add_post("/api/command", self._handle_command)
         self.app.router.add_post("/api/estop", self._handle_estop)
         self.app.router.add_post("/api/transport", self._handle_transport)
+
+    async def _handle_operator_session(self, request):
+        return web.json_response({"authenticated": True}, headers={"Cache-Control": "no-store"})
 
     async def _handle_root(self, request):
         snapshot = state_store.get_snapshot()
@@ -46,8 +52,9 @@ class GroundStationWebServer:
             "version": "1.0.0",
             "status": "healthy",
             "active_transport": snapshot["active_transport"],
+            "operator_ready": bool(self.tls and operator_provisioned()),
             "endpoints": {
-                "ws": f"ws://{request.host.split(':')[0]}:{config.WS_PORT}",
+                "ws": f"{'wss' if self.tls else 'ws'}://{request.host.split(':')[0]}:{config.WS_PORT}",
                 "status": "/api/status",
                 "telemetry": "/api/telemetry",
                 "command": "/api/command",
@@ -92,7 +99,7 @@ class GroundStationWebServer:
     async def start(self):
         self._runner = web.AppRunner(self.app)
         await self._runner.setup()
-        self._site = web.TCPSite(self._runner, self.host, self.port)
+        self._site = web.TCPSite(self._runner, self.host, self.port, ssl_context=self.tls)
         await self._site.start()
         print(f"✓ [WEB SERVER] Web UI & REST API attivi su http://{self.host}:{self.port}")
 
