@@ -1,0 +1,15 @@
+[Unit]
+Description=Relay approved rover packages over the field LAN
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=mar-relay
+StateDirectory=mar-rover-relay
+StateDirectoryMode=0700
+ExecStart=/usr/local/sbin/mar-rover-relay
+TimeoutStartSec=45min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes

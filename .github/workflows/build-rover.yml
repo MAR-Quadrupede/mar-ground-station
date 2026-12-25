@@ -1,0 +1,35 @@
+name: Build ARM64 rover image
+on:
+  workflow_call:
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          persist-credentials: false
+      - name: Build and export ARM64 image
+        run: |
+          name=${GITHUB_REPOSITORY##*/}
+          if [[ "$name" == mar-storage-service ]]; then
+            git archive --format=tar.gz -o image.tar.gz HEAD k8s/
+          else
+            context=$(mktemp -d)
+            rsync -a --exclude=.git ./ "$context/"
+            docker build --platform linux/arm64 -t "$name:$GITHUB_SHA" "$context"
+            docker save "$name:$GITHUB_SHA" | gzip -1 > image.tar.gz
+          fi
+          split -b 1000m -d -a 3 image.tar.gz part-
+          sha256sum part-* > SHA256SUMS
+      - name: Publish deployment package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="deploy-$GITHUB_SHA"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "$tag"
+          gh release upload "$tag" part-* --clobber
+          gh release upload "$tag" SHA256SUMS --clobber
