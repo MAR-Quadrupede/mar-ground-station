@@ -1,0 +1,8 @@
+[Unit]
+Description=Update Ground Station from GitHub main
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mar-ground-station-update
+TimeoutStartSec=90
