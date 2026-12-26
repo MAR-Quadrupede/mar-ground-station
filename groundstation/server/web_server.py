@@ -10,7 +10,7 @@ from ..core.state_store import state_store
 from ..core.watchdog import CommanderWatchdog
 from ..transport.dual_transport_router import DualTransportRouter
 from ..config import config
-from .camera import camera_snapshot
+from .camera import camera_snapshot, close_camera_session
 from .operator_auth import operator_provisioned, operator_tls, require_operator, valid_operator
 
 
@@ -106,5 +106,6 @@ class GroundStationWebServer:
         print(f"✓ [WEB SERVER] Web UI & REST API attivi su http://{self.host}:{self.port}")
 
     async def stop(self):
+        await close_camera_session()
         if self._runner:
             await self._runner.cleanup()

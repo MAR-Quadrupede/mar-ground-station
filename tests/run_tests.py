@@ -194,6 +194,20 @@ class TestDualTransportRouter(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(active_fallback, "IP")
         self.assertEqual(state_store.active_transport, "IP")
 
+        # Battery voltage from telemetry must not be overwritten by hardware/status
+        transitions = []
+        router.on_transport_change = lambda active, mode: transitions.append((active, mode))
+        ip_client._process_rover_message('{"topic":"mar/hardware/telemetry","payload":{"batt":15.9,"us_cm":35,"simulated":false}}')
+        ip_client._process_rover_message('{"topic":"mar/hardware/status","payload":{"motion_connected":true}}')
+        ip_client._process_rover_message('{"topic":"mar/lidar/scan","payload":{"front_distance_m":null}}')
+        telem = state_store.get_snapshot()["telemetry"]
+        self.assertEqual(telem["battery"]["voltage"], 15.9)
+        self.assertEqual(telem["ultrasonic"]["distance_cm"], 35)
+
+        ip_client.is_connected = False
+        router.refresh_link_status()
+        self.assertEqual(transitions[-1], ("DISCONNECTED", "AUTO"))
+
         # ESTOP must broadcast to both transports
         await router.dispatch_command("ESTOP", source="TEST_ESTOP")
 

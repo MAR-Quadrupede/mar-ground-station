@@ -80,6 +80,16 @@ class IpLinkClient:
 
             await asyncio.sleep(config.ROVER_IP_PROBE_INTERVAL_S)
 
+    @staticmethod
+    def _finite_float(val: Any) -> Optional[float]:
+        if val is None or isinstance(val, bool):
+            return None
+        try:
+            f = float(val)
+        except (TypeError, ValueError):
+            return None
+        return f if math.isfinite(f) else None
+
     def _process_rover_message(self, raw_msg: str):
         try:
             data = json.loads(raw_msg)
@@ -98,21 +108,45 @@ class IpLinkClient:
                     "state": payload.get("state", "UNKNOWN"),
                     "reason": payload.get("reason", "IP_FSM"),
                 }
+                front_m = self._finite_float(payload.get("lidar_front_m"))
+                if front_m is not None and 0.0 < front_m < 90.0:
+                    telemetry_update["lidar"] = {
+                        "front_distance_m": round(front_m, 3),
+                        "front_distance_cm": int(round(front_m * 100.0)),
+                    }
             elif topic in ("mar/imu/telemetry", "mar/imu/data"):
-                roll, pitch = payload.get("roll"), payload.get("pitch")
-                if all(type(angle) in (int, float) and math.isfinite(angle) for angle in (roll, pitch)):
+                roll = self._finite_float(payload.get("roll"))
+                pitch = self._finite_float(payload.get("pitch"))
+                if roll is not None and pitch is not None:
                     telemetry_update["imu"] = {"roll": roll, "pitch": pitch}
-            elif topic == "mar/lidar/scan":
-                front_m = payload.get("front_distance_m", 0.0)
-                telemetry_update["lidar"] = {
-                    "front_distance_m": front_m,
-                    "front_distance_cm": int(front_m * 100.0) if front_m else 0,
-                    "sector_mins": payload.get("sector_mins", {}),
-                }
+            elif topic in ("mar/lidar/scan", "mar/lidar/alert", "mar/lidar/telemetry"):
+                front_m = self._finite_float(payload.get("front_distance_m"))
+                if front_m is not None and 0.0 < front_m < 90.0:
+                    telemetry_update["lidar"] = {
+                        "front_distance_m": round(front_m, 3),
+                        "front_distance_cm": int(round(front_m * 100.0)),
+                        "sector_mins": payload.get("sector_mins", {}),
+                    }
             elif topic == "mar/hardware/status":
-                telemetry_update["battery"] = {
-                    "voltage": payload.get("battery_voltage", 0.0)
-                }
+                batt_v = self._finite_float(payload.get("battery_voltage"))
+                if batt_v is not None and batt_v > 0.0:
+                    telemetry_update["battery"] = {"voltage": batt_v}
+            elif topic in ("mar/hardware/telemetry", "mar/ultrasonic/range"):
+                batt_v = None
+                for key in ("batt", "batt_v", "battery_v", "battery_voltage", "voltage"):
+                    batt_v = self._finite_float(payload.get(key))
+                    if batt_v is not None and batt_v > 0.0:
+                        telemetry_update["battery"] = {"voltage": batt_v}
+                        break
+                simulated = bool(payload.get("simulated", False)) or str(payload.get("source", "")).upper().startswith("SIM")
+                if not simulated:
+                    for key in ("us_cm", "ultrasonic_cm", "ultrasonic", "us"):
+                        us_cm = self._finite_float(payload.get(key))
+                        if us_cm is not None and us_cm > 0.0:
+                            telemetry_update["ultrasonic"] = {
+                                "distance_cm": 0 if us_cm >= 390.0 else int(round(us_cm))
+                            }
+                            break
 
             if telemetry_update:
                 state_store.update_telemetry(telemetry_update, source="IP")

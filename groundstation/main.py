@@ -53,6 +53,7 @@ class GroundStationApplication:
             radio_client=self.radio_client,
             ip_client=self.ip_client,
             on_telemetry_broadcast=self._on_telemetry_broadcast,
+            on_transport_change=self._on_transport_change,
         )
 
         # 4. Initialize Commander Watchdog (Dead-Man's Switch)
@@ -94,6 +95,17 @@ class GroundStationApplication:
         """Called whenever new telemetry arrives from either IP or LoRa."""
         if self.ws_hub and self.running:
             self._schedule_coro(self.ws_hub.broadcast_telemetry(telemetry))
+
+    def _on_transport_change(self, active_transport: str, mode: str):
+        """Broadcast active transport transitions promptly to connected commanders."""
+        if self.ws_hub and self.running:
+            import time
+            from .core.state_store import state_store
+            self._schedule_coro(self.ws_hub.broadcast({
+                "topic": "mar/groundstation/status",
+                "timestamp": time.time(),
+                "payload": state_store.get_snapshot(),
+            }))
 
     def _on_watchdog_safety_halt(self, reason: str):
         """Called if commander disconnects while rover is moving."""

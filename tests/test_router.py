@@ -49,5 +49,14 @@ async def test_dual_transport_router_auto_fallback():
     assert active_fallback == "IP"
     assert state_store.active_transport == "IP"
 
+    # Battery telemetry must not be zeroed by mar/hardware/status without battery_voltage
+    ip_client._process_rover_message('{"topic":"mar/hardware/telemetry","payload":{"batt":16.1,"us_cm":42,"simulated":false}}')
+    ip_client._process_rover_message('{"topic":"mar/hardware/status","payload":{"motion_connected":true}}')
+    ip_client._process_rover_message('{"topic":"mar/lidar/scan","payload":{"front_distance_m":null}}')
+    snap = state_store.get_snapshot()["telemetry"]
+    assert snap["battery"]["voltage"] == 16.1
+    assert snap["ultrasonic"]["distance_cm"] == 42
+    assert received[-1]["_envelope"]["topic"] == "mar/lidar/scan"
+
     # Emergency Stop must succeed and broadcast to both
     await router.dispatch_command("ESTOP", source="TEST_ESTOP")

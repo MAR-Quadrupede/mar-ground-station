@@ -18,10 +18,12 @@ class DualTransportRouter:
         radio_client: RadioLinkClient,
         ip_client: IpLinkClient,
         on_telemetry_broadcast: Optional[Callable[[Dict[str, Any]], None]] = None,
+        on_transport_change: Optional[Callable[[str, str], None]] = None,
     ):
         self.radio_client = radio_client
         self.ip_client = ip_client
         self.on_telemetry_broadcast = on_telemetry_broadcast
+        self.on_transport_change = on_transport_change
 
         # Hook telemetry callbacks from both transports
         self.radio_client.on_telemetry_received = self._on_radio_telemetry
@@ -56,6 +58,8 @@ class DualTransportRouter:
             print(f"🔀 [TRANSPORT ROUTER] Transizione Transport: {self.last_active_transport} ➜ {active} (Modalità: {mode})")
             self.last_active_transport = active
             state_store.set_active_transport(active)
+            if self.on_transport_change:
+                self.on_transport_change(active, mode)
 
         return active
 
