@@ -14,7 +14,7 @@ check_http() {
         --output "$body_file" \
         --write-out '%{http_code} %{content_type} %{time_total}' "$url") &&
         [[ $result == 200\ * ]] &&
-        [[ -z $expected_mime || $result == "200 $expected_mime "* ]]; then
+        [[ -z $expected_mime || $result == "200 $expected_mime"* ]]; then
         printf 'check=%s status=ok response="%s"\n' "$name" "$result"
         return 0
     else
