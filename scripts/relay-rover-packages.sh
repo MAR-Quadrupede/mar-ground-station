@@ -46,7 +46,7 @@ deploy() (
     if [[ $repo == mar-vision-service ]]; then
         log_phase smoke-test-start
         for side in left right; do
-            mime=$(curl -fsS --max-time 5 --retry 2 --retry-delay 2 -o "snapshot-$side.jpg" \
+            mime=$(curl -fsS --max-time 5 --retry 6 --retry-delay 2 --retry-connrefused -o "snapshot-$side.jpg" \
                 -w '%{content_type}' "http://192.168.42.2:30080/snapshot_$side.jpg")
             frame="snapshot-$side.jpg"
             [[ $mime == image/jpeg && -s $frame ]]
