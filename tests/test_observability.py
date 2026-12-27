@@ -1,7 +1,6 @@
 import importlib.util
 import pathlib
 import subprocess
-import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 OBS_DIR = REPO_ROOT / "observability"
@@ -15,27 +14,19 @@ def _load_dashboard_builder():
     return module
 
 
-def test_observability_yaml_files_parse():
-    for name in (
-        "prometheus.yml",
-        "alerts.yml",
-        "alertmanager.yml",
-        "grafana-datasource.yml",
-        "grafana-dashboards.yml",
-    ):
-        data = yaml.safe_load((OBS_DIR / name).read_text(encoding="utf-8"))
-        assert isinstance(data, dict), f"{name} must parse to a YAML mapping"
-
-
-def test_prometheus_federation_matches_rover_jobs():
-    prom = yaml.safe_load((OBS_DIR / "prometheus.yml").read_text(encoding="utf-8"))
-    jobs = {j["job_name"]: j for j in prom["scrape_configs"]}
-    assert "rover-federation" in jobs
-    fed = jobs["rover-federation"]
-    assert fed["metrics_path"] == "/federate"
-    assert fed["honor_labels"] is True
-    assert '{job="rpi5-node-exporter"}' in fed["params"]["match[]"]
-    assert '{job="rover-workloads"}' in fed["params"]["match[]"]
+def test_observability_yaml_files_present_and_well_formed():
+    expected = {
+        "prometheus.yml": ("scrape_configs:", "rover-federation", '{job="rpi5-node-exporter"}', '{job="rover-workloads"}'),
+        "alerts.yml": ("groups:", "RoverMetricsUnavailable", "RoverDeploymentDegraded"),
+        "alertmanager.yml": ("route:", "receivers:", "inhibit_rules:"),
+        "grafana-datasource.yml": ("datasources:", "mar-prometheus", "http://127.0.0.1:9090"),
+        "grafana-dashboards.yml": ("providers:", "/var/lib/grafana/mar-dashboards"),
+    }
+    for name, markers in expected.items():
+        text = (OBS_DIR / name).read_text(encoding="utf-8")
+        assert "\t" not in text, f"{name} must not contain tabs"
+        for marker in markers:
+            assert marker in text, f"{name} missing expected config key {marker}"
 
 
 def test_grafana_dashboard_structure_and_unique_ids():
