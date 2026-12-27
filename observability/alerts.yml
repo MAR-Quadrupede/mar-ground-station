@@ -1,0 +1,69 @@
+groups:
+  - name: mar-field-connectivity
+    rules:
+      - alert: RoverMetricsUnavailable
+        expr: up{job="rover-federation"} == 0 or absent(up{job="rover-federation"})
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Rover Prometheus federation non raggiungibile"
+          description: "La Ground Station non riesce a raccogliere metriche da 192.168.42.2:30090 da oltre 30s."
+
+      - alert: RoverNodeExporterUnavailable
+        expr: (up{job="rover-federation"} == 1) unless on() (up{job="rpi5-node-exporter"} == 1)
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node Exporter del rover offline"
+          description: "Prometheus sul rover risponde ma rpi5-node-exporter non e' attivo."
+
+  - name: mar-field-workloads
+    rules:
+      - alert: RoverDeploymentDegraded
+        expr: kube_deployment_status_replicas_available{namespace="mar-system"} < kube_deployment_spec_replicas{namespace="mar-system"}
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Deployment {{ $labels.deployment }} degradato"
+          description: "Repliche disponibili inferiori a quelle desiderate nel namespace mar-system."
+
+      - alert: RoverPodRestarting
+        expr: increase(kube_pod_container_status_restarts_total{namespace="mar-system"}[15m]) > 2
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.container }} in restart frequente"
+          description: "Il container {{ $labels.container }} ({{ $labels.pod }}) si e' riavviato piu' di 2 volte negli ultimi 15 minuti."
+
+  - name: mar-field-hardware
+    rules:
+      - alert: RoverHighTemperature
+        expr: max(node_thermal_zone_temp{job="rpi5-node-exporter"}) > 78
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Temperatura SoC rover elevata (> 78C)"
+          description: "La temperatura del Raspberry Pi 5 sul rover ha superato 78C per 2 minuti."
+
+      - alert: RoverLowMemory
+        expr: (node_memory_MemAvailable_bytes{job="rpi5-node-exporter"} / node_memory_MemTotal_bytes{job="rpi5-node-exporter"}) < 0.12
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RAM disponibile sul rover sotto il 12%"
+          description: "La memoria disponibile sul Raspberry Pi 5 del rover e' scesa sotto il 12%."
+
+      - alert: RoverLowDisk
+        expr: (node_filesystem_avail_bytes{job="rpi5-node-exporter",mountpoint="/"} / node_filesystem_size_bytes{job="rpi5-node-exporter",mountpoint="/"}) < 0.12
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Spazio disco root del rover sotto il 12%"
+          description: "Il filesystem root del rover ha meno del 12% di spazio libero."

@@ -12,6 +12,8 @@ case "$name" in
         container=$("${k[@]}" get deployment "$name" -o jsonpath='{.spec.template.spec.containers[0].name}')
         "${k[@]}" set image "deployment/$name" "$container=$image"
         "${k[@]}" rollout status "deployment/$name" --timeout=180s
+        [[ $("${k[@]}" get deployment "$name" -o jsonpath='{.spec.template.spec.containers[0].image}') == "$image" ]]
+        printf 'rollout-verified service=%s image=%s\n' "$name" "$image"
         ;;
     mar-storage-service)
         stage=$(mktemp -d)

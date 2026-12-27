@@ -1,0 +1,12 @@
+[Unit]
+Description=Check rover and ground station observability health
+After=network-online.target mar-ground-station.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mar-check-rover-observability
+TimeoutStartSec=25s
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
